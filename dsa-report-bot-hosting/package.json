@@ -5,7 +5,7 @@
   "description": "Telegram DSA notice helper bot with SMTP email delivery",
   "main": "index.js",
   "engines": {
-    "node": ">=18"
+    "node": "22.x"
   },
   "scripts": {
     "start": "node index.js",
