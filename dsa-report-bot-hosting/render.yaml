@@ -1,0 +1,66 @@
+services:
+  - type: worker
+    name: dsa-report-telegram-bot
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm start
+    disk:
+      name: dsa-report-bot-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: DSA_EMAIL
+        value: dsa.telegram@edsr.eu
+      - key: ABUSE_EMAIL
+        value: abuse@telegram.org
+      - key: CHILD_EMAIL
+        value: stopCA@telegram.org
+      - key: COPYRIGHT_EMAIL
+        value: dmca@telegram.org
+      - key: MAX_REPORTS_PER_DAY
+        value: "3"
+      - key: ACK_HOURS
+        value: "48"
+      - key: DECISION_DAYS
+        value: "7"
+      - key: BOT_TZ
+        value: Africa/Lagos
+      - key: UNBAN_EMAILS
+        value: recover@telegram.org,support@telegram.org
+      - key: SUPPORT_URL
+        value: https://telegram.org/support
+      - key: SPAMBOT_USER
+        value: SpamBot
+      - key: FORCE_JOIN
+        value: XenoTechLtd,Ytunes1,savagetechchannel,lucy_little_world
+      - key: ADMIN_IDS
+        sync: false
+      - key: STORAGE_CHANNEL_ID
+        sync: false
+      - key: DATABASE_PATH
+        value: /var/data/dsa-bot.sqlite
+      - key: AI_ENDPOINT
+        sync: false
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_FORMAT
+        value: ""
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: AI_MODEL
+        value: claude-sonnet-5-5
+      - key: CHANNEL_DISPLAY_NAME
+        value: DSA Report Bot
+      - key: CLEAN_BUTTONS
+        value: "on"
