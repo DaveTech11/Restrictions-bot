@@ -26,6 +26,8 @@ services:
         value: abuse@telegram.org
       - key: CHILD_EMAIL
         value: stopCA@telegram.org
+      - key: NODE_VERSION
+        value: 22.22.0
       - key: COPYRIGHT_EMAIL
         value: dmca@telegram.org
       - key: MAX_REPORTS_PER_DAY
