@@ -1,4 +1,6 @@
+
 require('dotenv').config();
+
 const fs = require('fs');
 const path = require('path');
 const TelegramBot = require('node-telegram-bot-api');
@@ -20,44 +22,110 @@ const {
   ACK_HOURS = '48',
   DECISION_DAYS = '7',
   BOT_TZ = 'Africa/Lagos',
-  CHANNEL_DISPLAY_NAME = 'DSA Report Bot', // brand line at the top of rich messages
-  CLEAN_BUTTONS = 'on', // 'off' keeps button emojis and default colors untouched
+  CHANNEL_DISPLAY_NAME = 'DSA Report Bot',
+  CLEAN_BUTTONS = 'on',
   UNBAN_EMAILS = 'recover@telegram.org,support@telegram.org',
   SUPPORT_URL = 'https://telegram.org/support',
   SPAMBOT_USER = 'SpamBot',
   FORCE_JOIN = '',
   ADMIN_IDS = '',
   STORAGE_CHANNEL_ID = '',
-  DATABASE_PATH = './data/dsa-bot.sqlite',
   ANTHROPIC_API_KEY = '',
-  AI_ENDPOINT = '', // default: https://prexzyapis.com/ai/gemini (GET ?prompt=). Or any proxy URL; 'off' disables AI
-  AI_API_KEY = '', // key for the proxy (falls back to ANTHROPIC_API_KEY); optional if the proxy needs none
-  AI_FORMAT = '', // 'get' (Prexzy-style), 'openai' or 'anthropic'; auto-detected from the URL when empty
+  AI_ENDPOINT = '',
+  AI_API_KEY = '',
+  AI_FORMAT = '',
   AI_MODEL = 'claude-sonnet-5-5',
 } = process.env;
 
+// Check required environment variables
 if (!BOT_TOKEN || !SMTP_USER || !SMTP_PASS) {
   console.error('Missing BOT_TOKEN, SMTP_USER or SMTP_PASS in .env');
   process.exit(1);
 }
 
-const extraList = EXTRA_RECIPIENTS.split(',').map((s) => s.trim()).filter(Boolean);
+// Local storage directory (no /var/data disk path)
+const DATA_DIR = path.join(__dirname, 'data');
+
+if (!fs.existsSync(DATA_DIR)) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+
+// SQLite database
+const DATABASE_PATH = path.join(DATA_DIR, 'dsa-bot.sqlite');
+
+const extraList = EXTRA_RECIPIENTS
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
 const DAILY_LIMIT = parseInt(MAX_REPORTS_PER_DAY, 10) || 3;
 const ACK_MS = (parseFloat(ACK_HOURS) || 48) * 3600 * 1000;
 const DECISION_MS = (parseFloat(DECISION_DAYS) || 7) * 86400 * 1000;
-const LOG_FILE = path.join(__dirname, 'reports-log.json');
-const admins = new Set(ADMIN_IDS.split(',').map(x => x.trim()).filter(Boolean));
-const dbPath = path.dirname(DATABASE_PATH);
-fs.mkdirSync(dbPath, { recursive: true });
-const db = new Database(DATABASE_PATH);
-db.pragma('journal_mode = WAL');
-db.exec(`CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS users (user_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, username TEXT, first_name TEXT, last_name TEXT, joined_at INTEGER NOT NULL, banned INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
-const getSetting = (k, fallback) => { const r=db.prepare('SELECT value FROM settings WHERE key=?').get(k); return r ? r.value : fallback; };
-const setSetting = (k,v) => db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(k,String(v));
-let forceJoinList = getSetting('force_join', FORCE_JOIN).split(',').map(x=>x.trim()).filter(Boolean);
 
-const unbanList = UNBAN_EMAILS.split(',').map((s) => s.trim()).filter(Boolean);
+const LOG_FILE = path.join(__dirname, 'reports-log.json');
+
+const admins = new Set(
+  ADMIN_IDS.split(',').map(x => x.trim()).filter(Boolean)
+);
+
+// Connect to SQLite
+const db = new Database(DATABASE_PATH);
+
+db.pragma('journal_mode = WAL');
+db.pragma('busy_timeout = 5000');
+
+// Create database tables
+db.exec(`
+  CREATE TABLE IF NOT EXISTS state (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS users (
+    user_id TEXT PRIMARY KEY,
+    chat_id TEXT NOT NULL,
+    username TEXT,
+    first_name TEXT,
+    last_name TEXT,
+    joined_at INTEGER NOT NULL,
+    banned INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+`);
+
+console.log('SQLite database connected:', DATABASE_PATH);
+
+const getSetting = (k, fallback) => {
+  const r = db.prepare(
+    'SELECT value FROM settings WHERE key=?'
+  ).get(k);
+
+  return r ? r.value : fallback;
+};
+
+const setSetting = (k, v) =>
+  db.prepare(`
+    INSERT INTO settings(key,value)
+    VALUES(?,?)
+    ON CONFLICT(key) DO UPDATE SET value=excluded.value
+  `).run(k, String(v));
+
+let forceJoinList = getSetting('force_join', FORCE_JOIN)
+  .split(',')
+  .map(x => x.trim())
+  .filter(Boolean);
+
+const unbanList = UNBAN_EMAILS
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
 const MENU_IMG = path.join(__dirname, 'assets', 'menu.jpg');
+
 
 // SPEED: pooled + kept-alive SMTP connection (no new TLS handshake per report)
 const transporter = nodemailer.createTransport({
